@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Send It - Delivery</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="card">
+    <h1 id="title">Welcome back</h1>
+    <p class="sub" id="sub">Log in to send or deliver packages.</p>
+
+    <form id="form">
+      <div id="signupFields" class="hidden">
+        <label for="name">Full name</label>
+        <input id="name" autocomplete="name">
+
+        <label for="phone">Phone number</label>
+        <input id="phone" type="tel" autocomplete="tel">
+
+        <label for="role">I want to</label>
+        <select id="role">
+          <option value="customer">Send packages (customer)</option>
+          <option value="driver">Deliver packages (delivery man)</option>
+        </select>
+      </div>
+
+      <label for="email">Email</label>
+      <input id="email" type="email" required autocomplete="email">
+
+      <label for="password">Password</label>
+      <input id="password" type="password" minlength="6" required autocomplete="current-password">
+
+      <button type="submit" id="submitBtn">Log in</button>
+      <div class="error" id="error"></div>
+    </form>
+
+    <button class="link" id="toggle">New here? Create an account</button>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
