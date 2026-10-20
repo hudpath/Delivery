@@ -5,10 +5,10 @@ import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-aut
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "PASTE_YOUR_API_KEY",
-  authDomain: "PASTE_YOUR_PROJECT.firebaseapp.com",
-  projectId: "PASTE_YOUR_PROJECT_ID",
-  appId: "PASTE_YOUR_APP_ID"
+  apiKey: "AIzaSyDUlxD5SAYwJO_5sUgmc9gLzpf_KdseMtE",
+  authDomain: "zerux-81c1c.firebaseapp.com",
+  projectId: "zerux-81c1c",
+  appId: "1:468248205076:web:b3f496cbefeee1ae9d5401"
 };
 
 export const app = initializeApp(firebaseConfig);
