@@ -23,7 +23,7 @@ function friendlyError(err) {
     "auth/weak-password": "Password must be at least 6 characters.",
     "auth/invalid-email": "Please enter a valid email."
   };
-  return map[err.code] || "Something went wrong. Please try again.";
+  return map[err.code] || ("Something went wrong (" + (err.code || err.message) + "). Please try again.");
 }
 
 $("toggle").addEventListener("click", () => {
