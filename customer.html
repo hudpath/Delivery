@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Customer - Send It</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-role="customer">
@@ -32,6 +33,13 @@
         <div class="error" id="formMsg"></div>
       </form>
 
+      <div id="trackPanel" class="track-panel hidden">
+        <h2 id="trackTitle">Tracking</h2>
+        <div id="map"></div>
+        <div class="trackstatus" id="trackStatus"></div>
+        <button class="secondary" id="closeTrack">Close map</button>
+      </div>
+
       <h2>My requests</h2>
       <div class="error" id="listMsg"></div>
       <div id="orders"></div>
@@ -40,6 +48,7 @@
     </div>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script type="module" src="dashboard.js"></script>
   <script type="module" src="customer.js"></script>
 </body>
