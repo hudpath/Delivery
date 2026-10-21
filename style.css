@@ -46,3 +46,24 @@ button.link {
 button.secondary { background: #e8edf2; color: #1c2530; }
 .error { color: #c0262d; font-size: 0.9rem; margin-top: 10px; min-height: 1.2em; }
 .hidden { display: none; }
+.ok { color: #1a7f3c; font-size: 0.9rem; margin-top: 10px; min-height: 1.2em; }
+h2 { font-size: 1.1rem; margin: 26px 0 10px; }
+.order {
+  border: 1px solid #e1e6eb;
+  border-radius: 10px;
+  padding: 12px;
+  margin-bottom: 10px;
+  font-size: 0.92rem;
+}
+.order h3 { margin: 0 0 6px; font-size: 1rem; }
+.order .line { margin: 2px 0; color: #3b4753; }
+.badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: #fff3cd;
+  color: #7a5b00;
+  margin-bottom: 6px;
+}
+.badge.delivered { background: #d9f2e1; color: #1a7f3c; }
