@@ -67,3 +67,13 @@ h2 { font-size: 1.1rem; margin: 26px 0 10px; }
   margin-bottom: 6px;
 }
 .badge.delivered { background: #d9f2e1; color: #1a7f3c; }
+.badge.accepted, .badge.picked_up { background: #dbeafe; color: #1e4fa3; }
+.notice {
+  background: #fff3cd;
+  color: #7a5b00;
+  padding: 12px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-size: 0.92rem;
+}
+.order button { margin-top: 10px; }
