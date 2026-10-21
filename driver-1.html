@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Delivery man - Send It</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-role="driver">
+  <div class="card">
+    <h1 id="hello">Loading...</h1>
+    <div id="content" class="hidden">
+
+      <div id="pending" class="notice hidden">
+        Your account is waiting for approval. You will be able to accept deliveries once you are verified. Refresh this page after you are approved.
+      </div>
+
+      <div id="work" class="hidden">
+        <h2>Available requests</h2>
+        <div class="error" id="openMsg"></div>
+        <div id="openOrders"></div>
+
+        <h2>My deliveries</h2>
+        <div class="error" id="mineMsg"></div>
+        <div id="myOrders"></div>
+      </div>
+
+      <button class="secondary" id="logout">Log out</button>
+    </div>
+  </div>
+
+  <script type="module" src="dashboard.js"></script>
+  <script type="module" src="driver.js"></script>
+</body>
+</html>
