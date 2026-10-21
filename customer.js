@@ -85,6 +85,9 @@ function renderOrders(orders) {
     addLine(card, "From", o.pickupAddress);
     addLine(card, "To", o.dropoffAddress);
     addLine(card, "Receiver", o.receiverName + " (" + o.receiverPhone + ")");
+    if (o.driverName) {
+      addLine(card, "Delivery man", o.driverName + " (" + o.driverPhone + ")");
+    }
     addLine(card, "Requested", new Date(millis(o)).toLocaleString());
 
     box.appendChild(card);
