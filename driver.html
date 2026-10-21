@@ -10,10 +10,26 @@
   <div class="card">
     <h1 id="hello">Loading...</h1>
     <div id="content" class="hidden">
-      <p class="sub">Delivery man dashboard. Nearby requests come in step 3.</p>
+
+      <div id="pending" class="notice hidden">
+        Your account is waiting for approval. You will be able to accept deliveries once you are verified. Refresh this page after you are approved.
+      </div>
+
+      <div id="work" class="hidden">
+        <h2>Available requests</h2>
+        <div class="error" id="openMsg"></div>
+        <div id="openOrders"></div>
+
+        <h2>My deliveries</h2>
+        <div class="error" id="mineMsg"></div>
+        <div id="myOrders"></div>
+      </div>
+
       <button class="secondary" id="logout">Log out</button>
     </div>
   </div>
+
   <script type="module" src="dashboard.js"></script>
+  <script type="module" src="driver.js"></script>
 </body>
 </html>
