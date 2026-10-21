@@ -10,9 +10,13 @@ const $ = (id) => document.getElementById(id);
 const STATUS_TEXT = {
   requested: "Waiting for a delivery man",
   accepted: "Delivery man assigned",
-  picked_up: "Picked up",
+  picked_up: "Picked up - on the way",
   delivered: "Delivered"
 };
+
+function formatTime(ts) {
+  return ts && ts.toMillis ? new Date(ts.toMillis()).toLocaleString() : "just now";
+}
 
 let currentUser = null;
 let profile = null;
@@ -89,6 +93,9 @@ function renderOrders(orders) {
       addLine(card, "Delivery man", o.driverName + " (" + o.driverPhone + ")");
     }
     addLine(card, "Requested", new Date(millis(o)).toLocaleString());
+    if (o.acceptedAt) addLine(card, "Accepted", formatTime(o.acceptedAt));
+    if (o.pickedUpAt) addLine(card, "Picked up", formatTime(o.pickedUpAt));
+    if (o.deliveredAt) addLine(card, "Delivered", formatTime(o.deliveredAt));
 
     box.appendChild(card);
   });
