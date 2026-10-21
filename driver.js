@@ -2,7 +2,7 @@
 import { auth, db } from "./firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  collection, doc, getDoc, updateDoc, onSnapshot, query, where, serverTimestamp
+  collection, doc, getDoc, setDoc, updateDoc, onSnapshot, query, where, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +27,13 @@ function formatTime(ts) {
 let currentUser = null;
 let profile = null;
 let started = false;
+
+// Location sharing state
+let watchId = null;
+let wakeLock = null;
+let lastPos = null;
+let lastSent = 0;
+let activeIds = [];
 
 onAuthStateChanged(auth, async (user) => {
   if (!user || started) return;
@@ -59,6 +66,22 @@ function addLine(parent, label, text) {
   parent.appendChild(row);
 }
 
+function isActive(o) {
+  return o.status === "accepted" || o.status === "picked_up";
+}
+
+function addMapLink(parent, label, address) {
+  const row = document.createElement("div");
+  row.className = "line";
+  const a = document.createElement("a");
+  a.href = "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(address);
+  a.target = "_blank";
+  a.rel = "noopener";
+  a.textContent = label;
+  row.appendChild(a);
+  parent.appendChild(row);
+}
+
 function buildCard(o, withAccept) {
   const card = document.createElement("div");
   card.className = "order";
@@ -80,6 +103,11 @@ function buildCard(o, withAccept) {
     if (o.acceptedAt) addLine(card, "Accepted", formatTime(o.acceptedAt));
     if (o.pickedUpAt) addLine(card, "Picked up", formatTime(o.pickedUpAt));
     if (o.deliveredAt) addLine(card, "Delivered", formatTime(o.deliveredAt));
+
+    if (isActive(o)) {
+      addMapLink(card, "Open pickup in Maps", o.pickupAddress);
+      addMapLink(card, "Open drop-off in Maps", o.dropoffAddress);
+    }
 
     const next = NEXT_STEP[o.status];
     if (next) {
@@ -137,12 +165,121 @@ function listenToMyOrders(uid) {
       const orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       orders.sort((a, b) => millis(b) - millis(a));
       renderList("myOrders", orders, false, "You have no deliveries yet.");
+      updateSharing(orders);
     },
     (err) => {
       $("mineMsg").textContent = "Could not load your deliveries (" + err.code + ")";
     }
   );
 }
+
+// ---------- Location sharing ----------
+// Shares the phone's location while at least one delivery is active.
+function showSharing() {
+  const msg = $("shareMsg");
+  msg.className = "ok";
+  msg.textContent = "Sharing your location for " + activeIds.length +
+    " active delivery(ies). Keep this page open and your screen on.";
+}
+
+function updateSharing(orders) {
+  activeIds = orders.filter(isActive).map((o) => o.id);
+  const msg = $("shareMsg");
+
+  if (activeIds.length === 0) {
+    stopSharing();
+    msg.textContent = "";
+    return;
+  }
+  if (!("geolocation" in navigator)) {
+    msg.className = "error";
+    msg.textContent = "This browser cannot share your location.";
+    return;
+  }
+  if (watchId === null) {
+    startSharing();
+  } else if (lastPos) {
+    showSharing();
+    pushLocation(true); // a new delivery just became active
+  }
+}
+
+function startSharing() {
+  watchId = navigator.geolocation.watchPosition(onPosition, onPositionError, {
+    enableHighAccuracy: true,
+    maximumAge: 5000,
+    timeout: 20000
+  });
+  requestWakeLock();
+}
+
+function stopSharing() {
+  if (watchId !== null) {
+    navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+  }
+  releaseWakeLock();
+  lastPos = null;
+  lastSent = 0;
+}
+
+function onPosition(pos) {
+  lastPos = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+  showSharing();
+  pushLocation(false);
+}
+
+function onPositionError(err) {
+  const msg = $("shareMsg");
+  msg.className = "error";
+  msg.textContent = err.code === 1
+    ? "Location is blocked. Allow location for this site in Chrome (tap the icon next to the address, then Permissions), then refresh."
+    : "Could not get your location. Check that GPS is on.";
+}
+
+async function pushLocation(force) {
+  if (!lastPos) return;
+  const now = Date.now();
+  if (!force && now - lastSent < 8000) return; // send about every 8 seconds
+  lastSent = now;
+  for (const id of [...activeIds]) {
+    if (!activeIds.includes(id)) continue; // delivery finished meanwhile
+    try {
+      await setDoc(doc(db, "tracking", id), {
+        lat: lastPos.lat,
+        lng: lastPos.lng,
+        updatedAt: serverTimestamp()
+      });
+    } catch (err) {
+      const msg = $("shareMsg");
+      msg.className = "error";
+      msg.textContent = "Could not send your location (" + (err.code || err.message) + ").";
+    }
+  }
+}
+
+// Asks the phone to keep the screen on, because location sharing pauses when it locks.
+async function requestWakeLock() {
+  try {
+    if ("wakeLock" in navigator && !wakeLock) {
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    }
+  } catch (e) {
+    // Not supported or refused. Sharing still works while the screen stays on.
+  }
+}
+
+function releaseWakeLock() {
+  if (wakeLock) {
+    wakeLock.release().catch(() => {});
+    wakeLock = null;
+  }
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && watchId !== null) requestWakeLock();
+});
 
 async function advanceOrder(orderId, step, btn) {
   // Marking delivered cannot be undone, so ask first.
