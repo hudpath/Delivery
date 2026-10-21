@@ -9,21 +9,22 @@ A website where customers request a delivery man to move products from one place
 - Plain HTML, CSS, JavaScript (no build step)
 - Firebase Authentication (email + password)
 - Firebase Firestore (database)
-- Planned: Leaflet + OpenStreetMap for maps, Paystack or Flutterwave for payments
+- Leaflet + OpenStreetMap for maps; the browser's geolocation for the delivery man's position
+- Planned: Paystack or Flutterwave for payments
 
 ## Build steps
 1. [DONE] Login and signup for customers and delivery men
 2. [DONE] Customer creates a delivery request
 3. [DONE] Delivery man sees and accepts requests
 4. [DONE] Status updates (requested, accepted, picked up, delivered)
-5. [ ] Live map tracking
+5. [DONE] Live map tracking
 6. [ ] Payments, ratings, notifications
 
 ## Files
 - index.html + app.js: login / signup
 - customer.html, driver.html + dashboard.js: role-protected dashboards
-- customer.js: delivery request form and the customer's live request list (Firestore collection `orders`)
-- driver.js: open requests, accept button, the delivery man's own deliveries, and the picked up / delivered buttons
+- customer.js: delivery request form, the customer's live request list (Firestore collection `orders`), and the live tracking map
+- driver.js: open requests, accept button, the delivery man's own deliveries, picked up / delivered buttons, and live location sharing (Firestore collection `tracking`)
 - firebase-config.js: your Firebase keys (paste your own)
 - style.css: shared styles
 
@@ -47,6 +48,10 @@ service cloud.firestore {
       return request.auth != null
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'driver'
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.verified == true;
+    }
+
+    function orderOf(orderId) {
+      return get(/databases/$(database)/documents/orders/$(orderId)).data;
     }
 
     match /users/{uid} {
@@ -87,6 +92,20 @@ service cloud.firestore {
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'deliveredAt']))
         );
     }
+
+    match /tracking/{orderId} {
+      allow read: if request.auth != null
+        && (orderOf(orderId).customerId == request.auth.uid
+            || orderOf(orderId).driverId == request.auth.uid);
+      allow create, update: if isVerifiedDriver()
+        && orderOf(orderId).driverId == request.auth.uid
+        && orderOf(orderId).status in ['accepted', 'picked_up']
+        && request.resource.data.keys().hasOnly(['lat', 'lng', 'updatedAt'])
+        && request.resource.data.lat is number
+        && request.resource.data.lng is number
+        && request.resource.data.lat >= -90 && request.resource.data.lat <= 90
+        && request.resource.data.lng >= -180 && request.resource.data.lng <= 180;
+    }
   }
 }
 ```
@@ -99,9 +118,14 @@ service cloud.firestore {
 - Users can no longer edit their own `role` or `verified` fields (locked in step 3).
 - Approve a delivery man: Firebase > Firestore > users > their record > set `verified` to true (boolean).
 - Delivery men can currently see full addresses of open requests before accepting. Later, hide exact addresses until accepted.
+- Location sharing only works while the delivery man's page is open (the page asks the phone to keep the screen on). True background tracking needs a native Android app.
+- Public OpenStreetMap tiles and the Nominatim address search are fine for testing and light use. Move to a hosted map service before launch. Customer addresses are sent to Nominatim to place pins.
+- Pins are placed by adding `COUNTRY_HINT` ("Nigeria") to the typed address (top of customer.js). Addresses that can't be found just get no pin.
+- Each location update costs a few Firestore reads because the rules use get(). Fine for testing; optimise before launch.
 
 ## Change log
 - Step 1 built: auth pages, roles, dashboards.
 - Step 2 built: customers can create delivery requests and see their own list.
 - Step 3 built: verified delivery men see open requests and accept them; customers see who accepted.
 - Step 4 built: delivery men mark orders picked up, then delivered (in order only); customers see status and times live.
+- Step 5 built: delivery man shares live location during active deliveries; customers see it on a map with pickup and drop-off pins.
