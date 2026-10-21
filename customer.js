@@ -22,6 +22,21 @@ let currentUser = null;
 let profile = null;
 let unsubscribe = null;
 
+// Live tracking state
+const COUNTRY_HINT = "Nigeria"; // added to addresses when placing map pins
+let map = null;
+let markers = [];       // pickup and drop-off pins
+let driverMarker = null;
+let trackedId = null;   // order currently shown on the map
+let trackUnsub = null;
+let trackToken = 0;     // lets old pin lookups stop when the map changes
+let lastFix = null;     // time of the delivery man's latest location
+let statusTimer = null;
+
+function isActive(o) {
+  return o.status === "accepted" || o.status === "picked_up";
+}
+
 onAuthStateChanged(auth, async (user) => {
   if (!user) return;
   currentUser = user;
@@ -46,6 +61,10 @@ function listenToOrders(uid) {
       const orders = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       orders.sort((a, b) => millis(b) - millis(a));
       renderOrders(orders);
+      if (trackedId) {
+        const t = orders.find((x) => x.id === trackedId);
+        if (!t || !isActive(t)) closeTracking(); // delivery finished
+      }
     },
     (err) => {
       $("listMsg").textContent = "Could not load requests (" + err.code + ")";
@@ -97,9 +116,159 @@ function renderOrders(orders) {
     if (o.pickedUpAt) addLine(card, "Picked up", formatTime(o.pickedUpAt));
     if (o.deliveredAt) addLine(card, "Delivered", formatTime(o.deliveredAt));
 
+    if (isActive(o)) {
+      const trackBtn = document.createElement("button");
+      trackBtn.textContent = "Track delivery";
+      trackBtn.addEventListener("click", () => openTracking(o));
+      card.appendChild(trackBtn);
+    }
+
     box.appendChild(card);
   });
 }
+
+// ---------- Live tracking map ----------
+const geoCache = new Map();
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Turns a typed address into map coordinates (best effort, may find nothing).
+async function geocode(address) {
+  const key = address.toLowerCase();
+  if (geoCache.has(key)) return geoCache.get(key);
+  let result = null;
+  try {
+    const q = encodeURIComponent(address + ", " + COUNTRY_HINT);
+    const res = await fetch(
+      "https://nominatim.openstreetmap.org/search?format=json&limit=1&q=" + q
+    );
+    if (res.ok) {
+      const data = await res.json();
+      if (data.length) {
+        result = { lat: parseFloat(data[0].lat), lng: parseFloat(data[0].lon) };
+      }
+    }
+  } catch (e) {
+    // No pin if the lookup fails. The live tracking still works.
+  }
+  geoCache.set(key, result);
+  return result;
+}
+
+function fitMap() {
+  const all = driverMarker ? [driverMarker, ...markers] : markers;
+  if (all.length === 0) return;
+  map.fitBounds(L.featureGroup(all).getBounds().pad(0.3), { maxZoom: 16 });
+}
+
+function clearMarkers() {
+  markers.forEach((m) => m.remove());
+  markers = [];
+  if (driverMarker) {
+    driverMarker.remove();
+    driverMarker = null;
+  }
+}
+
+async function addAddressPins(order, token) {
+  const stops = [
+    { label: "Pickup", address: order.pickupAddress, color: "#1a7f3c" },
+    { label: "Drop-off", address: order.dropoffAddress, color: "#c0262d" }
+  ];
+  for (const s of stops) {
+    const point = await geocode(s.address);
+    if (token !== trackToken) return; // map was closed or changed
+    if (point) {
+      const pin = L.circleMarker([point.lat, point.lng], {
+        radius: 8, color: s.color, fillColor: s.color, fillOpacity: 0.9
+      }).addTo(map).bindTooltip(s.label, { permanent: true, direction: "top" });
+      markers.push(pin);
+      fitMap();
+    }
+    await sleep(1100); // the free address service allows about 1 request per second
+  }
+}
+
+function refreshTrackStatus() {
+  const el = $("trackStatus");
+  if (!lastFix) {
+    el.textContent = "Waiting for the delivery man's location...";
+    return;
+  }
+  const secs = Math.round((Date.now() - lastFix) / 1000);
+  el.textContent = secs > 60
+    ? "Last seen " + new Date(lastFix).toLocaleTimeString() +
+      ". The delivery man may have closed the page or lost signal."
+    : "Live. Updated " + new Date(lastFix).toLocaleTimeString() + ".";
+}
+
+function openTracking(order) {
+  closeTracking();
+  trackedId = order.id;
+  const token = ++trackToken;
+  lastFix = null;
+
+  $("trackPanel").classList.remove("hidden");
+  $("trackTitle").textContent = "Tracking: " + order.item;
+  refreshTrackStatus();
+
+  if (typeof L === "undefined") {
+    $("trackStatus").textContent = "The map could not load. Check your internet and refresh.";
+    return;
+  }
+
+  if (!map) {
+    map = L.map("map").setView([9.082, 8.6753], 6); // centre of Nigeria until we have a location
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+  }
+  map.invalidateSize();
+
+  addAddressPins(order, token);
+
+  trackUnsub = onSnapshot(
+    doc(db, "tracking", order.id),
+    (snap) => {
+      if (!snap.exists()) {
+        refreshTrackStatus();
+        return;
+      }
+      const d = snap.data();
+      if (typeof d.lat !== "number" || typeof d.lng !== "number") return;
+      const ll = [d.lat, d.lng];
+      if (!driverMarker) {
+        driverMarker = L.circleMarker(ll, {
+          radius: 10, color: "#0b6bcb", fillColor: "#0b6bcb", fillOpacity: 0.9
+        }).addTo(map).bindTooltip("Delivery man", { permanent: true, direction: "top" });
+        fitMap();
+      } else {
+        driverMarker.setLatLng(ll);
+        if (!map.getBounds().contains(ll)) map.panTo(ll);
+      }
+      lastFix = d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : Date.now();
+      refreshTrackStatus();
+    },
+    (err) => {
+      $("trackStatus").textContent = "Could not load location (" + err.code + ").";
+    }
+  );
+
+  statusTimer = setInterval(refreshTrackStatus, 15000);
+  $("trackPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function closeTracking() {
+  if (trackUnsub) { trackUnsub(); trackUnsub = null; }
+  if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
+  trackToken++;
+  trackedId = null;
+  lastFix = null;
+  if (map) clearMarkers();
+  $("trackPanel").classList.add("hidden");
+}
+
+$("closeTrack").addEventListener("click", closeTracking);
 
 $("orderForm").addEventListener("submit", async (e) => {
   e.preventDefault();
