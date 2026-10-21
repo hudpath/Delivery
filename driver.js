@@ -10,9 +10,19 @@ const $ = (id) => document.getElementById(id);
 const STATUS_TEXT = {
   requested: "Waiting for a delivery man",
   accepted: "Accepted - go to pickup",
-  picked_up: "Picked up",
+  picked_up: "Picked up - on the way",
   delivered: "Delivered"
 };
+
+// The next button a delivery man sees for each status.
+const NEXT_STEP = {
+  accepted: { label: "Mark as picked up", status: "picked_up", timeField: "pickedUpAt" },
+  picked_up: { label: "Mark as delivered", status: "delivered", timeField: "deliveredAt" }
+};
+
+function formatTime(ts) {
+  return ts && ts.toMillis ? new Date(ts.toMillis()).toLocaleString() : "just now";
+}
 
 let currentUser = null;
 let profile = null;
@@ -67,6 +77,17 @@ function buildCard(o, withAccept) {
   addLine(card, "Receiver", o.receiverName + " (" + o.receiverPhone + ")");
   if (!withAccept) {
     addLine(card, "Customer", o.customerName + " (" + o.customerPhone + ")");
+    if (o.acceptedAt) addLine(card, "Accepted", formatTime(o.acceptedAt));
+    if (o.pickedUpAt) addLine(card, "Picked up", formatTime(o.pickedUpAt));
+    if (o.deliveredAt) addLine(card, "Delivered", formatTime(o.deliveredAt));
+
+    const next = NEXT_STEP[o.status];
+    if (next) {
+      const stepBtn = document.createElement("button");
+      stepBtn.textContent = next.label;
+      stepBtn.addEventListener("click", () => advanceOrder(o.id, next, stepBtn));
+      card.appendChild(stepBtn);
+    }
   }
 
   if (withAccept) {
@@ -121,6 +142,22 @@ function listenToMyOrders(uid) {
       $("mineMsg").textContent = "Could not load your deliveries (" + err.code + ")";
     }
   );
+}
+
+async function advanceOrder(orderId, step, btn) {
+  // Marking delivered cannot be undone, so ask first.
+  if (step.status === "delivered" && !confirm("Mark this delivery as delivered?")) return;
+  $("mineMsg").textContent = "";
+  btn.disabled = true;
+  try {
+    await updateDoc(doc(db, "orders", orderId), {
+      status: step.status,
+      [step.timeField]: serverTimestamp()
+    });
+  } catch (err) {
+    btn.disabled = false;
+    $("mineMsg").textContent = "Could not update (" + (err.code || err.message) + ").";
+  }
 }
 
 async function acceptOrder(orderId, btn) {
