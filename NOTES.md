@@ -13,7 +13,7 @@ A website where customers request a delivery man to move products from one place
 
 ## Build steps
 1. [DONE] Login and signup for customers and delivery men
-2. [ ] Customer creates a delivery request
+2. [DONE] Customer creates a delivery request
 3. [ ] Delivery man sees and accepts requests
 4. [ ] Status updates (requested, accepted, picked up, delivered)
 5. [ ] Live map tracking
@@ -22,6 +22,7 @@ A website where customers request a delivery man to move products from one place
 ## Files
 - index.html + app.js: login / signup
 - customer.html, driver.html + dashboard.js: role-protected dashboards
+- customer.js: delivery request form and the customer's live request list (Firestore collection `orders`)
 - firebase-config.js: your Firebase keys (paste your own)
 - style.css: shared styles
 
@@ -36,8 +37,21 @@ A website where customers request a delivery man to move products from one place
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isCustomer() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'customer';
+    }
+
     match /users/{uid} {
       allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /orders/{orderId} {
+      allow create: if isCustomer()
+        && request.resource.data.customerId == request.auth.uid
+        && request.resource.data.status == 'requested';
+      allow read: if request.auth != null
+        && resource.data.customerId == request.auth.uid;
     }
   }
 }
@@ -48,7 +62,9 @@ service cloud.firestore {
 ## Decisions and to-do
 - Drivers get `verified: false` on signup. Add ID/phone verification before letting them accept jobs.
 - Never put customer addresses where other users can read them.
-- Tighten Firestore rules as new collections (orders) are added.
+- Tighten Firestore rules: users can currently edit their own `role` and `verified` fields. Lock that down before launch.
+- Step 3 will let verified delivery men read and accept `requested` orders (rules must be updated then).
 
 ## Change log
 - Step 1 built: auth pages, roles, dashboards.
+- Step 2 built: customers can create delivery requests and see their own list.
