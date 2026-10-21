@@ -10,10 +10,37 @@
   <div class="card">
     <h1 id="hello">Loading...</h1>
     <div id="content" class="hidden">
-      <p class="sub">Customer dashboard. Delivery requests come next (step 2).</p>
+      <p class="sub">Request a delivery</p>
+
+      <form id="orderForm">
+        <label for="pickup">Pickup address</label>
+        <input id="pickup" required autocomplete="off">
+
+        <label for="dropoff">Drop-off address</label>
+        <input id="dropoff" required autocomplete="off">
+
+        <label for="item">What are you sending?</label>
+        <input id="item" required placeholder="e.g. Box of shoes" autocomplete="off">
+
+        <label for="receiverName">Receiver's name</label>
+        <input id="receiverName" required autocomplete="off">
+
+        <label for="receiverPhone">Receiver's phone</label>
+        <input id="receiverPhone" type="tel" required autocomplete="off">
+
+        <button type="submit" id="sendBtn">Request delivery</button>
+        <div class="error" id="formMsg"></div>
+      </form>
+
+      <h2>My requests</h2>
+      <div class="error" id="listMsg"></div>
+      <div id="orders"></div>
+
       <button class="secondary" id="logout">Log out</button>
     </div>
   </div>
+
   <script type="module" src="dashboard.js"></script>
+  <script type="module" src="customer.js"></script>
 </body>
 </html>
