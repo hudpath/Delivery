@@ -2,7 +2,7 @@
 import { auth, db } from "./firebase-config.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  collection, addDoc, doc, getDoc, onSnapshot, query, where, serverTimestamp
+  collection, addDoc, doc, getDoc, updateDoc, onSnapshot, query, where, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const $ = (id) => document.getElementById(id);
@@ -32,6 +32,12 @@ let trackUnsub = null;
 let trackToken = 0;     // lets old pin lookups stop when the map changes
 let lastFix = null;     // time of the delivery man's latest location
 let statusTimer = null;
+
+const drafts = {}; // rating forms in progress, so they survive list refreshes
+
+function formatNaira(n) {
+  return "₦" + Number(n).toLocaleString("en-NG");
+}
 
 function isActive(o) {
   return o.status === "accepted" || o.status === "picked_up";
@@ -108,6 +114,9 @@ function renderOrders(orders) {
     addLine(card, "From", o.pickupAddress);
     addLine(card, "To", o.dropoffAddress);
     addLine(card, "Receiver", o.receiverName + " (" + o.receiverPhone + ")");
+    if (typeof o.price === "number") {
+      addLine(card, "Delivery fee", formatNaira(o.price) + " (cash on delivery)");
+    }
     if (o.driverName) {
       addLine(card, "Delivery man", o.driverName + " (" + o.driverPhone + ")");
     }
@@ -115,6 +124,19 @@ function renderOrders(orders) {
     if (o.acceptedAt) addLine(card, "Accepted", formatTime(o.acceptedAt));
     if (o.pickedUpAt) addLine(card, "Picked up", formatTime(o.pickedUpAt));
     if (o.deliveredAt) addLine(card, "Delivered", formatTime(o.deliveredAt));
+
+    if (o.status === "delivered") {
+      if (typeof o.rating === "number") {
+        addLine(
+          card,
+          "Your rating",
+          "★".repeat(o.rating) + "☆".repeat(5 - o.rating) +
+            (o.ratingComment ? " - " + o.ratingComment : "")
+        );
+      } else {
+        card.appendChild(buildRatingForm(o));
+      }
+    }
 
     if (isActive(o)) {
       const trackBtn = document.createElement("button");
@@ -125,6 +147,74 @@ function renderOrders(orders) {
 
     box.appendChild(card);
   });
+}
+
+// ---------- Ratings ----------
+function buildRatingForm(o) {
+  const draft = drafts[o.id] || (drafts[o.id] = { stars: 0, comment: "" });
+  const box = document.createElement("div");
+  box.className = "rate";
+
+  const label = document.createElement("div");
+  label.className = "line";
+  label.textContent = "Rate this delivery";
+  box.appendChild(label);
+
+  const starRow = document.createElement("div");
+  starRow.className = "stars";
+  const starBtns = [];
+  const paint = () => {
+    starBtns.forEach((b, i) => { b.textContent = i < draft.stars ? "★" : "☆"; });
+  };
+  for (let i = 1; i <= 5; i++) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "star";
+    b.setAttribute("aria-label", i + (i === 1 ? " star" : " stars"));
+    b.addEventListener("click", () => { draft.stars = i; paint(); });
+    starBtns.push(b);
+    starRow.appendChild(b);
+  }
+  paint();
+  box.appendChild(starRow);
+
+  const input = document.createElement("input");
+  input.placeholder = "Comment (optional)";
+  input.maxLength = 300;
+  input.value = draft.comment;
+  input.addEventListener("input", () => { draft.comment = input.value; });
+  box.appendChild(input);
+
+  const msg = document.createElement("div");
+  msg.className = "error";
+
+  const submit = document.createElement("button");
+  submit.type = "button";
+  submit.textContent = "Submit rating";
+  submit.addEventListener("click", () => submitRating(o.id, draft, submit, msg));
+  box.appendChild(submit);
+  box.appendChild(msg);
+  return box;
+}
+
+async function submitRating(orderId, draft, btn, msg) {
+  msg.textContent = "";
+  if (draft.stars < 1) {
+    msg.textContent = "Tap a star to choose your rating.";
+    return;
+  }
+  btn.disabled = true;
+  try {
+    await updateDoc(doc(db, "orders", orderId), {
+      rating: draft.stars,
+      ratingComment: draft.comment.trim(),
+      ratedAt: serverTimestamp()
+    });
+    delete drafts[orderId];
+  } catch (err) {
+    btn.disabled = false;
+    msg.textContent = "Could not save rating (" + (err.code || err.message) + ").";
+  }
 }
 
 // ---------- Live tracking map ----------
@@ -290,6 +380,8 @@ $("orderForm").addEventListener("submit", async (e) => {
     item: $("item").value.trim(),
     receiverName: $("receiverName").value.trim(),
     receiverPhone: $("receiverPhone").value.trim(),
+    price: Math.round(Number($("price").value)),
+    paymentMethod: "cash",
     status: "requested",
     driverId: null,
     createdAt: serverTimestamp()
@@ -298,6 +390,10 @@ $("orderForm").addEventListener("submit", async (e) => {
   if (!data.pickupAddress || !data.dropoffAddress || !data.item ||
       !data.receiverName || !data.receiverPhone) {
     msg.textContent = "Please fill in every field.";
+    return;
+  }
+  if (!Number.isFinite(data.price) || data.price < 100 || data.price > 1000000) {
+    msg.textContent = "Enter a delivery fee between ₦100 and ₦1,000,000.";
     return;
   }
 
