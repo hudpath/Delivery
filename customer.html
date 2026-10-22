@@ -23,6 +23,10 @@
         <label for="item">What are you sending?</label>
         <input id="item" required placeholder="e.g. Box of shoes" autocomplete="off">
 
+        <label for="price">Delivery fee you offer (₦)</label>
+        <input id="price" type="number" inputmode="numeric" min="100" max="1000000" step="50" required placeholder="e.g. 1500">
+        <div class="hint">You pay the delivery man in cash when the item is delivered.</div>
+
         <label for="receiverName">Receiver's name</label>
         <input id="receiverName" required autocomplete="off">
 
