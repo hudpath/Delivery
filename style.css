@@ -87,3 +87,16 @@ h2 { font-size: 1.1rem; margin: 26px 0 10px; }
 .track-panel h2 { margin: 0 0 8px; }
 #map { height: 300px; width: 100%; border-radius: 10px; }
 .trackstatus { margin-top: 8px; font-size: 0.9rem; color: #5b6773; }
+.hint { margin: 6px 0 0; font-size: 0.82rem; color: #5b6773; }
+.summary { font-weight: 600; margin: 0 0 6px; }
+.rate { margin-top: 10px; padding-top: 10px; border-top: 1px solid #e1e6eb; }
+.stars { display: flex; gap: 4px; margin: 6px 0; }
+.order button.star {
+  width: auto;
+  margin: 0;
+  padding: 2px 6px;
+  background: none;
+  color: #f5a623;
+  font-size: 1.9rem;
+  line-height: 1;
+}
