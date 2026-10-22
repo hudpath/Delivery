@@ -18,7 +18,10 @@ A website where customers request a delivery man to move products from one place
 3. [DONE] Delivery man sees and accepts requests
 4. [DONE] Status updates (requested, accepted, picked up, delivered)
 5. [DONE] Live map tracking
-6. [ ] Payments, ratings, notifications
+6. Payments, ratings, notifications
+   - 6a [DONE] Delivery fee (customer offers it, cash on delivery) and customer ratings
+   - 6b [ ] Notifications
+   - 6c [ ] Online payments (needs a secure server, e.g. Firebase Cloud Functions)
 
 ## Files
 - index.html + app.js: login / signup
@@ -67,7 +70,10 @@ service cloud.firestore {
     match /orders/{orderId} {
       allow create: if isCustomer()
         && request.resource.data.customerId == request.auth.uid
-        && request.resource.data.status == 'requested';
+        && request.resource.data.status == 'requested'
+        && request.resource.data.price is number
+        && request.resource.data.price >= 100
+        && request.resource.data.price <= 1000000;
       allow read: if request.auth != null && (
         resource.data.customerId == request.auth.uid
         || resource.data.driverId == request.auth.uid
@@ -91,6 +97,14 @@ service cloud.firestore {
             && request.resource.data.status == 'delivered'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'deliveredAt']))
         );
+      allow update: if isCustomer()
+        && resource.data.customerId == request.auth.uid
+        && resource.data.status == 'delivered'
+        && !('rating' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rating', 'ratingComment', 'ratedAt'])
+        && request.resource.data.rating in [1, 2, 3, 4, 5]
+        && request.resource.data.ratingComment is string
+        && request.resource.data.ratingComment.size() <= 300;
     }
 
     match /tracking/{orderId} {
@@ -122,6 +136,8 @@ service cloud.firestore {
 - Public OpenStreetMap tiles and the Nominatim address search are fine for testing and light use. Move to a hosted map service before launch. Customer addresses are sent to Nominatim to place pins.
 - Pins are placed by adding `COUNTRY_HINT` ("Nigeria") to the typed address (top of customer.js). Addresses that can't be found just get no pin.
 - Each location update costs a few Firestore reads because the rules use get(). Fine for testing; optimise before launch.
+- The delivery fee is offered by the customer (₦100 to ₦1,000,000) and paid in cash on delivery. `paymentMethod: "cash"` is stored on each order to prepare for online payments (6c).
+- Ratings: one per order, given by the customer after delivery, never editable. Delivery men see their own average. Public averages (shown to customers before a delivery man accepts) need a server to calculate safely.
 
 ## Change log
 - Step 1 built: auth pages, roles, dashboards.
@@ -129,3 +145,4 @@ service cloud.firestore {
 - Step 3 built: verified delivery men see open requests and accept them; customers see who accepted.
 - Step 4 built: delivery men mark orders picked up, then delivered (in order only); customers see status and times live.
 - Step 5 built: delivery man shares live location during active deliveries; customers see it on a map with pickup and drop-off pins.
+- Step 6a built: delivery fee on every request (cash on delivery), customer ratings after delivery, delivery man's average rating.
