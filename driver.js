@@ -66,6 +66,10 @@ function addLine(parent, label, text) {
   parent.appendChild(row);
 }
 
+function formatNaira(n) {
+  return "₦" + Number(n).toLocaleString("en-NG");
+}
+
 function isActive(o) {
   return o.status === "accepted" || o.status === "picked_up";
 }
@@ -98,11 +102,22 @@ function buildCard(o, withAccept) {
   addLine(card, "Pickup", o.pickupAddress);
   addLine(card, "Drop-off", o.dropoffAddress);
   addLine(card, "Receiver", o.receiverName + " (" + o.receiverPhone + ")");
+  if (typeof o.price === "number") {
+    addLine(card, "Delivery fee", formatNaira(o.price) + " (cash on delivery)");
+  }
   if (!withAccept) {
     addLine(card, "Customer", o.customerName + " (" + o.customerPhone + ")");
     if (o.acceptedAt) addLine(card, "Accepted", formatTime(o.acceptedAt));
     if (o.pickedUpAt) addLine(card, "Picked up", formatTime(o.pickedUpAt));
     if (o.deliveredAt) addLine(card, "Delivered", formatTime(o.deliveredAt));
+    if (typeof o.rating === "number") {
+      addLine(
+        card,
+        "Rating",
+        "★".repeat(o.rating) + "☆".repeat(5 - o.rating) +
+          (o.ratingComment ? " - " + o.ratingComment : "")
+      );
+    }
 
     if (isActive(o)) {
       addMapLink(card, "Open pickup in Maps", o.pickupAddress);
@@ -166,11 +181,26 @@ function listenToMyOrders(uid) {
       orders.sort((a, b) => millis(b) - millis(a));
       renderList("myOrders", orders, false, "You have no deliveries yet.");
       updateSharing(orders);
+      updateRatingSummary(orders);
     },
     (err) => {
       $("mineMsg").textContent = "Could not load your deliveries (" + err.code + ")";
     }
   );
+}
+
+// ---------- Ratings ----------
+// Average of the ratings customers gave on this delivery man's own orders.
+function updateRatingSummary(orders) {
+  const el = $("ratingSummary");
+  const rated = orders.filter((o) => typeof o.rating === "number");
+  if (rated.length === 0) {
+    el.textContent = "No ratings yet.";
+    return;
+  }
+  const avg = rated.reduce((sum, o) => sum + o.rating, 0) / rated.length;
+  el.textContent = "Your rating: " + avg.toFixed(1) + " / 5 (" + rated.length +
+    (rated.length === 1 ? " rating)" : " ratings)");
 }
 
 // ---------- Location sharing ----------
