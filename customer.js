@@ -410,3 +410,102 @@ $("orderForm").addEventListener("submit", async (e) => {
     btn.disabled = false;
   }
 });
+map);
+  }
+  map.invalidateSize();
+
+  addAddressPins(order, token);
+
+  trackUnsub = onSnapshot(
+    doc(db, "tracking", order.id),
+    (snap) => {
+      if (!snap.exists()) {
+        refreshTrackStatus();
+        return;
+      }
+      const d = snap.data();
+      if (typeof d.lat !== "number" || typeof d.lng !== "number") return;
+      const ll = [d.lat, d.lng];
+      if (!driverMarker) {
+        driverMarker = L.circleMarker(ll, {
+          radius: 10, color: "#0b6bcb", fillColor: "#0b6bcb", fillOpacity: 0.9
+        }).addTo(map).bindTooltip("Delivery man", { permanent: true, direction: "top" });
+        fitMap();
+      } else {
+        driverMarker.setLatLng(ll);
+        if (!map.getBounds().contains(ll)) map.panTo(ll);
+      }
+      lastFix = d.updatedAt && d.updatedAt.toMillis ? d.updatedAt.toMillis() : Date.now();
+      refreshTrackStatus();
+    },
+    (err) => {
+      $("trackStatus").textContent = "Could not load location (" + err.code + ").";
+    }
+  );
+
+  statusTimer = setInterval(refreshTrackStatus, 15000);
+  $("trackPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function closeTracking() {
+  if (trackUnsub) { trackUnsub(); trackUnsub = null; }
+  if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
+  trackToken++;
+  trackedId = null;
+  lastFix = null;
+  if (map) clearMarkers();
+  $("trackPanel").classList.add("hidden");
+}
+
+$("closeTrack").addEventListener("click", closeTracking);
+
+$("orderForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("formMsg");
+  msg.className = "error";
+  msg.textContent = "";
+
+  if (!currentUser || !profile) {
+    msg.textContent = "Still loading your profile. Try again in a moment.";
+    return;
+  }
+
+  const data = {
+    customerId: currentUser.uid,
+    customerName: profile.name,
+    customerPhone: profile.phone,
+    pickupAddress: $("pickup").value.trim(),
+    dropoffAddress: $("dropoff").value.trim(),
+    item: $("item").value.trim(),
+    receiverName: $("receiverName").value.trim(),
+    receiverPhone: $("receiverPhone").value.trim(),
+    price: Math.round(Number($("price").value)),
+    paymentMethod: "cash",
+    status: "requested",
+    driverId: null,
+    createdAt: serverTimestamp()
+  };
+
+  if (!data.pickupAddress || !data.dropoffAddress || !data.item ||
+      !data.receiverName || !data.receiverPhone) {
+    msg.textContent = "Please fill in every field.";
+    return;
+  }
+  if (!Number.isFinite(data.price) || data.price < 100 || data.price > 1000000) {
+    msg.textContent = "Enter a delivery fee between ₦100 and ₦1,000,000.";
+    return;
+  }
+
+  const btn = $("sendBtn");
+  btn.disabled = true;
+  try {
+    await addDoc(collection(db, "orders"), data);
+    $("orderForm").reset();
+    msg.className = "ok";
+    msg.textContent = "Request sent. A delivery man will pick it up soon.";
+  } catch (err) {
+    msg.textContent = "Could not send request (" + (err.code || err.message) + ").";
+  } finally {
+    btn.disabled = false;
+  }
+});
